@@ -1,0 +1,38 @@
+import { strict as assert } from "node:assert";
+import { extractSlots, newConversation, processAnswer, type Conversation } from "../src/engine/conversation/slots";
+import { isLikelyEcho } from "../src/engine/speech/echo";
+
+let s = newConversation();
+const answer = (text: string) => { s = processAnswer(s, text).state; return s.question; };
+assert.equal(answer("I met with an accident"), "injuries");
+assert.equal(answer("everyone is fine"), "story");
+assert.equal(answer("the front of my car hit a pole"), "damage");
+assert.equal(answer("dent on the front bumper"), "when");
+assert.equal(answer("yesterday evening"), "where");
+assert.equal(answer("near Andheri East"), "drivable");
+assert.equal(answer("yes"), "car_location");
+assert.equal(answer("with me"), "confirm");
+assert.equal(answer("no"), "correction");
+assert.equal(answer("rear bumper"), "confirm");
+assert.match(s.slots.damage, /rear bumper/);
+assert.equal(answer("yes"), "ready");
+assert.equal(answer("ready"), "video");
+
+const all = extractSlots("Everyone is okay. Yesterday near Andheri East my car hit a pole and I can drive. It is at a garage.", newConversation().slots);
+assert.equal(all.injuries, "okay"); assert.equal(all.when, "Yesterday"); assert.equal(all.where, "Andheri East"); assert.equal(all.drivable, "yes"); assert.equal(all.car_location, "garage");
+assert.equal(extractSlots("I was in an accident", newConversation().slots).where, "");
+let injured = processAnswer(newConversation(), "someone was hurt in an accident").state;
+assert.equal(injured.question, "emergency");
+injured = processAnswer(injured, "continue").state;
+assert.equal(injured.question, "story");
+injured = processAnswer(injured, "today").state;
+assert.notEqual(injured.question, "emergency");
+const editing: Conversation = { ...s, question: "correction", correctionTarget: "drivable", confirmed: false };
+assert.equal(processAnswer(editing, "no").state.slots.drivable, "no");
+const safety = processAnswer(newConversation(), "I met with an accident").state;
+assert.equal(processAnswer(safety, "no I'm hurt").state.question, "emergency");
+assert.equal(processAnswer(safety, "nobody is hurt").state.question, "story");
+assert.equal(isLikelyEcho("your time", "Take your time, I'm here."), true);
+assert.equal(isLikelyEcho("yes", "Is everyone with you safe?"), false);
+assert.equal(isLikelyEcho("everyone is okay", "Is everyone with you safe?"), false);
+console.log("Voice slot tests passed");

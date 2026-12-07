@@ -1,0 +1,24 @@
+import { strict as assert } from "node:assert";
+import { cleanDamage, cleanDate, cleanPlace, cleanStory } from "../src/engine/conversation/clean";
+import { nextQuestion, newConversation, summarySentence } from "../src/engine/conversation/slots";
+import { handleTurn } from "../src/engine/conversation/understand";
+import { checkFrame, newCoverage } from "../src/capture/logic/coverage";
+
+assert.equal(cleanDamage("the rear bumper has a dent a"), "Dent on the rear bumper");
+assert.equal(cleanDate("it happened yesterday"), "Yesterday");
+assert.equal(cleanPlace("near hsr layout"), "Hsr Layout");
+assert.equal(cleanPlace("in the parking lot"), "");
+assert.equal(cleanStory("another car hit my parked car and the back part"), "Another car hit your parked car");
+const slots = { ...newConversation().slots, injuries: "okay" as const, what_happened: "Another car hit your parked car", damage: "Dent on the rear bumper", when: "Yesterday", where: "HSR Layout", drivable: "yes" as const, car_location: "with me" as const };
+assert.equal(nextQuestion({ ...slots, where: "" }), "where");
+assert.equal(nextQuestion({ ...slots, damage: "Dent" }), "damage");
+assert.equal(nextQuestion(slots), "confirm");
+assert.match(summarySentence(slots), /^Your Swift Dzire/);
+const oldFetch = globalThis.fetch; globalThis.fetch = async () => { throw new Error("offline"); };
+const incomplete = await handleTurn({ ...newConversation(), slots: { ...slots, where: "" }, question: "confirm" }, "yes");
+assert.equal(incomplete.state.question, "where");
+const correction = await handleTurn({ ...newConversation(), slots, question: "correction" }, "front bumper");
+assert.equal(correction.state.slots.damage, "Dent on the front bumper");
+globalThis.fetch = oldFetch;
+let c = newCoverage(); for (let i = 0; i < 7; i++) c = checkFrame(c, true, 200); assert.notEqual(c.status[0], "good"); c = checkFrame(c, true, 200); assert.equal(c.status[0], "good");
+console.log("v9 clean summary and coverage checks passed");

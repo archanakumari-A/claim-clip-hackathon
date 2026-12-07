@@ -1,0 +1,40 @@
+# Dependencies, generated assets and local caches
+node_modules/
+dist/
+build/
+coverage/
+.venv/
+__pycache__/
+*.pyc
+*.tsbuildinfo
+.acko-tmp/
+.tts-cache/
+reference/
+.DS_Store
+
+# Environment and secrets at any depth; permit the empty template only
+.env
+.env.*
+!.env.example
+*.local
+*.key
+*.pem
+*.p12
+*.pfx
+*.keystore
+*.jks
+id_rsa*
+id_ed25519*
+credentials.json
+service-account*.json
+
+# Recordings and media that could contain personal information
+recordings/
+recording/
+*.webm
+*.mp4
+*.mov
+*.m4a
+*.wav
+*.mp3
+*.ogg
