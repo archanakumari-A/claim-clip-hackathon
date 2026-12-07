@@ -1,30 +1,38 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
+import type { BodyType } from "../config/bodyTypes";
 
 type LinkItem = { label: string; url: string; qr: string };
 
-export function useShareLinks() {
+export function useShareLinks(body: BodyType, debug: boolean) {
+  const [origin, setOrigin] = useState("");
   const [items, setItems] = useState<LinkItem[]>([]);
-  const [error, setError] = useState(false);
   useEffect(() => {
     let active = true;
-    void (async () => {
+    const refresh = async () => {
       try {
-        const response = await fetch("/api/share/links", { cache: "no-store" });
-        if (!response.ok) throw new Error("Session unavailable");
-        const data = await response.json() as { token?: unknown };
-        if (typeof data.token !== "string" || !data.token) throw new Error("Session unavailable");
-        const full = new URL("/", window.location.origin);
-        full.searchParams.set("token", data.token);
-        const survey = new URL(full);
-        survey.searchParams.set("start", "survey");
-        const links = [{ label: "FULL FLOW", url: full.href }, { label: "VEHICLE SURVEY ONLY", url: survey.href }];
-        const generated = await Promise.all(links.map(async item => ({ ...item, qr: await QRCode.toDataURL(item.url, { errorCorrectionLevel: "M", margin: 4, width: 320 }) })));
-        if (active) setItems(generated);
-      } catch { if (active) setError(true); }
-    })();
-    return () => { active = false; };
+        const response = await fetch("/api/local-tunnel", { cache: "no-store" });
+        const data = response.ok ? await response.json() as { url?: unknown } : {};
+        const parsed = typeof data.url === "string" ? new URL(data.url) : null;
+        if (!parsed || parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.pathname !== "/" || parsed.search || parsed.hash) throw new Error("No tunnel");
+        if (active) setOrigin(parsed.origin);
+      } catch { if (active) setOrigin(""); }
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, 3000);
+    return () => { active = false; window.clearInterval(timer); };
   }, []);
-
-  return { items, error };
+  useEffect(() => {
+    let active = true;
+    if (!origin) { setItems([]); return; }
+    const full = `${origin}/`;
+    const survey = new URL(full);
+    survey.searchParams.set("start", "survey");
+    survey.searchParams.set("car", body);
+    if (debug) survey.searchParams.set("debug", "1");
+    const links = [{ label: "Full flow", url: full }, { label: "Video survey only", url: survey.href }];
+    void Promise.all(links.map(async item => ({ ...item, qr: await QRCode.toDataURL(item.url, { errorCorrectionLevel: "M", margin: 4, width: 320 }) }))).then(generated => { if (active) setItems(generated); }).catch(() => { if (active) setItems([]); });
+    return () => { active = false; };
+  }, [origin, body, debug]);
+  return { items, running: !!origin };
 }

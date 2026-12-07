@@ -4,7 +4,7 @@ English, voice-first prototype with a guided video capture demo. Use fictional i
 
 ## Run locally
 
-The ACKO packages use the registry in `.npmrc`, which may require access to ACKO's network.
+Use Node 20 or newer. All npm dependencies are available from the public registry.
 
 ```sh
 npm install
@@ -46,11 +46,9 @@ For a plumbing check, the three-second `reference/InsureAutoAI/ml-backend/data/t
 
 ## Phone testing over mobile data
 
-Install dependencies as above, install Cloudflare's quick tunnel with `brew install cloudflared`, and run `npm run share`. It builds the app, starts a loopback-only Gnani server on port 8011, and prints QR codes and links for **FULL FLOW** and **VEHICLE SURVEY ONLY**, plus a laptop QR page at `/links?token=…`. Both modes share the same secret and quota. The survey link starts with a fictional rear-bumper dent and goes to camera and motion permissions. Add `&car=suv`, `&car=hatchback`, or `&car=sedan` to change the guide's body type, or `&debug=1` to open diagnostics. These options can be combined.
+Install dependencies as above, then run `npm run share`. The command starts a loopback-only mock backend and Vite frontend, tries Cloudflare, localtunnel, then installed ngrok, prints two QR codes and opens `http://localhost:5173/qr`. The survey link starts at permissions with fictional claim data; change the body type or debug setting on the QR page. Allow camera and motion (or choose manual side selection), then proceed to recording.
 
-Anyone with a link can access the demo and use the quota: do not forward it and **use fictional data only**. The token appears in the link's query string and may be recorded by intermediaries or browser history before it is exchanged for a secure session cookie; keep links and QR codes private. The session expires after 20 minutes, with a cap of 30 outbound LLM attempts, 12,000 TTS characters and 60 STT sessions; one STT connection is allowed at a time. Fixed cached phrases do not consume the TTS cap. Press Ctrl+C to stop early. The laptop must stay awake and online. This is a demo guard, not a production identity system.
-
-If Cloudflare is blocked, do not expose the local development server as a fallback: it has no share protection. For a hosted alternative see [DEPLOY.md](DEPLOY.md).
+The share server is **mock-only**: it does not load API keys or call Gnani or another AI provider. Conversation understanding uses the limited offline fallback and browser speech recognition may use the browser's provider. Camera video stays on the device. Anyone who discovers the public URL can access the demo; use fictional details only and stop sharing with Ctrl+C. Localtunnel or ngrok may show an interstitial before the demo. The laptop must remain awake and connected. For a hosted alternative see [DEPLOY.md](DEPLOY.md).
 # Gnani v10 integration (in progress)
 
 Create an API key at https://app.gnani.ai/voice with STT, TTS and early-access LLM scopes. Put `GNANI_API_KEY` in the ignored root `.env`; never put credentials in `.env.example` or client code. See `.env.example` for model and provider settings. Install backend dependencies with `.venv/bin/pip install -r backend/requirements.txt` and run `npm run test:gnani` for live LLM, TTS and prerecorded REST STT smoke tests. These tests consume provider quota. A browser provider is used when no Gnani key is configured or `VOICE_PROVIDER=browser`.

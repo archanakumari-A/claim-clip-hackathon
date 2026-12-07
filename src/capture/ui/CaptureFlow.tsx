@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button } from "@acko/button";
-import { Card } from "@acko/card";
-import { Chip } from "@acko/chip";
+import { Button, Card, Chip } from "../../ui/components/Controls";
 import { Orb } from "../../ui/components/Orb";
 import { Landscape } from "./Landscape";
 import { Permissions } from "./Permissions";

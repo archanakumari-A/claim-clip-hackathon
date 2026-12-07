@@ -112,8 +112,8 @@ export function useAppEngine() {
   listenRef.current = async (token: number) => {
     if (token !== turn.current) return;
     setPhase("LISTENING"); setRecognitionError(""); silence.current?.start();
-    let lastSound = 0; let lastPresence = 0;
-    void meter.current.start((value, silent) => { if (token === turn.current && phase.current === "LISTENING") { setLevel(value); setQuiet(silent); if (value > .06) { lastSound = Date.now(); if (lastSound - lastPresence > 1000) { silence.current?.words(); lastPresence = lastSound; } } } }).then(() => { if (token === turn.current && phase.current === "LISTENING") meter.current.ding(); });
+    let lastSound = 0;
+    void meter.current.start((value, silent) => { if (token === turn.current && phase.current === "LISTENING") { setLevel(value); setQuiet(silent); if (value > .06) lastSound = Date.now(); } }).then(() => { if (token === turn.current && phase.current === "LISTENING") meter.current.ding(); });
     let failures = 0; let timer = 0; let finished = false; const buffer = new TurnBuffer(); const threshold = turnSilenceMs(stateRef.current.question);
     const endTurn = () => {
       if (token !== turn.current || phase.current !== "LISTENING" || finished) return;

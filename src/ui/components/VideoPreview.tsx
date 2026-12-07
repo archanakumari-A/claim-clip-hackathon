@@ -1,4 +1,4 @@
-import { Button } from "@acko/button";
+import { Button } from "./Controls";
 import { Orb } from "./Orb";
 import { en } from "../../config/locales/en";
 import { useVideoPreview } from "../../capture/logic/useVideoPreview";

@@ -1,5 +1,4 @@
-import { Button } from "@acko/button";
-import { Card } from "@acko/card";
+import { Button, Card } from "../../ui/components/Controls";
 
 export type PermissionState = "pending" | "allowed" | "denied" | "manual";
 export function Permissions({ camera, motion, location, damageSide, setDamageSide, allowCamera, allowMotion, allowLocation, useManual, proceed, back }: {

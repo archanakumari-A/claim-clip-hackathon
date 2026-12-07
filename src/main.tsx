@@ -27,7 +27,7 @@ async function start() {
   }
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      {import.meta.env.VITE_MOCK_ENGINE ? <MockApp /> : window.location.pathname === '/links' ? <LinksPage /> : <App />}
+      {window.location.pathname === '/qr' || window.location.pathname === '/links' ? <LinksPage /> : import.meta.env.VITE_MOCK_ENGINE ? <MockApp /> : <App />}
     </StrictMode>,
   )
 }

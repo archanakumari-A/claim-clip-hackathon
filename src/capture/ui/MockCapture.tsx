@@ -1,6 +1,4 @@
-import { Button } from "@acko/button";
-import { Card } from "@acko/card";
-import { Chip } from "@acko/chip";
+import { Button, Card, Chip } from "../../ui/components/Controls";
 import { Orb } from "../../ui/components/Orb";
 import { Permissions } from "./Permissions";
 import { CarMap } from "./CarMap";

@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 import websockets
-from backend import gnani
+from backend import gnani, voice_script
 
 FIXED = {
     "Hello, this is Arjun, Acko's AI claim assistant. I'm here to help you with your claim. Can you tell me what happened?",
@@ -39,6 +39,11 @@ FIXED = {
     "Keep walking slowly to your right.", "Keep walking slowly to your left.", "30 seconds left.",
     "Time's up. Let's check what we have.", "Do you want to stop? You'll need to record again.",
 }
+# The supplied script is the source for fixed, non-personalised voice lines.
+# Never cache placeholders or live customer facts. T01/T02 and S03 are
+# included explicitly as they are fixed lines outside the main fixed table.
+FIXED |= voice_script.fixed_lines()
+FIXED.update({"I'm so sorry. Please call 112 or go to the nearest hospital first. The claim can wait.", "Would you like me to connect you to a person?", "I'm so sorry. Please call 112 or go to the nearest hospital first. The claim can wait. Would you like me to connect you to a person?"})
 # The changing parts are restricted to these fictional compass directions.
 FIXED |= {f"You missed the {side}. Go back a little to your {direction} and film it again." for side in ("front", "front-right", "right", "back-right", "back", "back-left", "left", "front-left") for direction in ("left", "right")}
 CACHE = Path(__file__).resolve().parent.parent / ".tts-cache"

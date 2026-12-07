@@ -1,46 +1,91 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
-import net from 'node:net';
 import { createInterface } from 'node:readline';
-import { existsSync, openSync, closeSync } from 'node:fs';
-import qrcode from 'qrcode-terminal';
+import { existsSync, mkdtempSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-if (spawnSync('which', ['cloudflared'], { stdio: 'ignore' }).status !== 0) {
-  console.error('cloudflared is required. Install it with: brew install cloudflared');
-  process.exit(1);
+const temp = mkdtempSync(join(tmpdir(), 'claim-share-'));
+const urlFile = join(temp, 'url');
+const children = new Set();
+let stopped = false;
+const safeEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|^VITE_/i.test(key)));
+Object.assign(safeEnv, { MOCK_ONLY: '1', VOICE_PROVIDER: 'browser', LOCAL_API_ORIGIN: 'http://127.0.0.1:8011', SHARE_URL_FILE: urlFile });
+
+function cleanup(code = 0) {
+  if (stopped) return;
+  stopped = true;
+  for (const child of children) child.kill('SIGTERM');
+  try { unlinkSync(urlFile); } catch { /* Not created. */ }
+  try { rmdirSync(temp); } catch { /* Already removed. */ }
+  process.exitCode = code;
 }
-const port = 8011;
-const free = await new Promise(resolve => { const s = net.createServer(); s.once('error', () => resolve(false)); s.listen(port, '127.0.0.1', () => s.close(() => resolve(true))); });
-if (!free) { console.error(`Port ${port} is in use; no existing server was stopped.`); process.exit(1); }
-const build = spawnSync('npm', ['run', 'build'], { stdio: 'inherit' });
-if (build.status !== 0) process.exit(1);
-const token = randomBytes(32).toString('base64url');
-const python = process.env.SHARE_PYTHON || (existsSync('.venv/bin/python') ? '.venv/bin/python' : 'python3');
-const children = []; let exiting = false; let expiry;
-function stop(code = 0) { if (exiting) return; exiting = true; clearTimeout(expiry); for (const child of children) child.kill('SIGTERM'); process.exitCode = code; }
-function run(command, args, options = {}) {
-  const child = spawn(command, args, { ...options, env: { ...process.env, MOCK_ONLY: '0', VOICE_PROVIDER: 'gnani' } }); children.push(child);
-  child.on('error', () => { console.error('A sharing process failed to start.'); stop(1); });
-  child.on('exit', (code, signal) => { if (!exiting) { console.error(`A sharing process stopped (${signal || code}).`); stop(1); } });
+process.on('SIGINT', () => cleanup());
+process.on('SIGTERM', () => cleanup());
+if (!existsSync('node_modules/vite/bin/vite.js')) { console.error('Project dependencies are missing. Connect to the ACKO network and run npm install.'); cleanup(1); process.exit(1); }
+
+function start(command, args, essential = false) {
+  const child = spawn(command, args, { env: safeEnv, stdio: ['ignore', 'pipe', 'pipe'] });
+  children.add(child);
+  child.on('exit', (code, signal) => { children.delete(child); if (essential && !stopped) { console.error(`${command} stopped (${signal || code}).`); cleanup(1); } });
+  child.on('error', error => { if (essential && !stopped) { console.error(`Could not start ${command}: ${error.message}`); cleanup(1); } });
   return child;
 }
-process.on('SIGINT', () => stop()); process.on('SIGTERM', () => stop());
-const nullfd = openSync('/dev/null', 'r');
-const backend = run(python, ['-m', 'backend.shared_server'], { stdio: ['pipe', nullfd, nullfd] });
-backend.stdin.end(token);
-closeSync(nullfd);
-expiry = setTimeout(() => { console.log('Share session expired after 20 minutes.'); stop(); }, 20 * 60 * 1000);
-const tunnel = run('cloudflared', ['tunnel', '--protocol', 'http2', '--url', `http://127.0.0.1:${port}`], { stdio: ['ignore', 'pipe', 'pipe'] });
-let printed = false;
-for (const stream of [tunnel.stdout, tunnel.stderr]) createInterface({ input: stream }).on('line', line => {
-  const url = line.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i)?.[0];
-  if (url && !printed) {
-    printed = true; const full = `${url}/?token=${token}`; const survey = `${full}&start=survey`; const links = `${url}/links?token=${token}`;
-    console.log(`\nProtected Gnani demo (20 minutes). Anyone with a link can use the demo and your quota. Use fictional details only. Limits: 30 LLM requests, 12,000 TTS characters, 60 STT sessions (one at a time). Ctrl+C stops sharing.\n`);
-    console.log(`FULL FLOW\n${full}`);
-    qrcode.generate(full, { small: true });
-    console.log(`\nVEHICLE SURVEY ONLY\n${survey}`);
-    qrcode.generate(survey, { small: true });
-    console.log(`\nLaptop QR page: ${links}\nKeep all links private.`);
+
+async function waitFor(url, timeout = 20000) {
+  const deadline = Date.now() + timeout;
+  while (!stopped && Date.now() < deadline) {
+    try { const result = await fetch(url, { signal: AbortSignal.timeout(3000) }); if (result.ok) return true; } catch { /* Not ready yet. */ }
+    await new Promise(resolve => setTimeout(resolve, 250));
   }
-});
+  return false;
+}
+
+// Do not attach to an unrelated process if a required port is occupied.
+import { createServer } from 'node:net';
+async function free(port) { return new Promise(resolve => { const server = createServer(); server.once('error', () => resolve(false)); server.listen(port, '127.0.0.1', () => server.close(() => resolve(true))); }); }
+for (const port of [5173, 8011]) if (!await free(port)) { console.error(`Port ${port} is in use. Stop the existing server and try again.`); cleanup(1); process.exit(1); }
+
+const backend = start(process.execPath, ['scripts/mock-backend.mjs'], true);
+backend.stderr.pipe(process.stderr);
+if (!await waitFor('http://127.0.0.1:8011/api/health')) { console.error('Mock backend failed to start.'); cleanup(1); process.exit(1); }
+const frontend = start(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', '5173', '--strictPort'], true);
+frontend.stderr.pipe(process.stderr);
+if (!await waitFor('http://127.0.0.1:5173/')) { console.error('Frontend failed to start. Check that dependencies are installed.'); cleanup(1); process.exit(1); }
+let qrcode;
+try { qrcode = (await import('qrcode-terminal')).default; }
+catch { console.error('QR code dependency unavailable. Install project dependencies and try again.'); cleanup(1); process.exit(1); }
+
+function installed(command) { return spawnSync('which', [command], { stdio: 'ignore' }).status === 0; }
+async function tunnel(name, command, args, pattern) {
+  console.log(`Trying ${name}…`);
+  const child = start(command, args);
+  const url = await new Promise(resolve => {
+    let done = false;
+    const finish = value => { if (done) return; done = true; clearTimeout(timer); resolve(value); };
+    const timer = setTimeout(() => finish(''), 30000);
+    child.on('error', () => finish(''));
+    child.on('exit', () => finish(''));
+    for (const stream of [child.stdout, child.stderr]) createInterface({ input: stream }).on('line', line => { const match = line.match(pattern); if (match) finish(match[0]); });
+  });
+  if (url && children.has(child) && await waitFor(url, 8000) && children.has(child)) {
+    child.on('exit', () => { if (!stopped) { console.error(`${name} stopped. Restart npm run share.`); cleanup(1); } });
+    return url;
+  }
+  child.kill('SIGTERM');
+  return '';
+}
+
+let provider = 'Cloudflare';
+let url = installed('cloudflared') ? await tunnel(provider, 'cloudflared', ['tunnel', '--protocol', 'http2', '--url', 'http://127.0.0.1:5173'], /https:\/\/[a-z0-9-]+\.trycloudflare\.com/i) : '';
+if (!url) { provider = 'localtunnel'; url = await tunnel(provider, 'npx', ['--yes', 'localtunnel', '--port', '5173'], /https:\/\/[a-z0-9-]+\.loca\.lt/i); }
+if (!url && installed('ngrok')) { provider = 'ngrok'; url = await tunnel(provider, 'ngrok', ['http', '5173', '--log=stdout', '--log-format=json'], /https:\/\/[a-z0-9-]+\.(?:ngrok-free\.app|ngrok\.app|ngrok\.io)/i); }
+if (!url) { console.error('No tunnel worked. Connect the laptop to your phone hotspot and run npm run share again.'); cleanup(1); process.exit(1); }
+writeFileSync(urlFile, url, { mode: 0o600 });
+const full = `${url}/`;
+const survey = `${full}?start=survey&car=sedan&debug=1`;
+console.log(`\n${provider} tunnel ready: ${url}\nAnyone with the link can access this mock-only demo. Use fictional details only. Ctrl+C stops sharing.\n`);
+console.log(`Full flow: ${full}`); qrcode.generate(full, { small: true });
+console.log(`\nSurvey only: ${survey}`); qrcode.generate(survey, { small: true });
+console.log('\nLaptop QR page: http://localhost:5173/qr');
+if (url.includes('.loca.lt')) console.log('Localtunnel may show a browser access/password page before the demo.');
+if (process.platform === 'darwin') spawn('open', ['http://localhost:5173/qr'], { stdio: 'ignore', detached: true }).unref();

@@ -1,7 +1,4 @@
-import { Button } from "@acko/button";
-import { Chip } from "@acko/chip";
-import { Card } from "@acko/card";
-import { TextInput } from "@acko/text-input";
+import { Button, Chip, Card, TextInput } from "./components/Controls";
 import { Orb } from "./components/Orb";
 import { en } from "../config/locales/en";
 import { CaptureFlow } from "../capture/ui/CaptureFlow";
